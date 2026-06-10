@@ -43,25 +43,27 @@ def load_databases():
         for player in players_resp.json():
             squad_id = str(player.get("squadId"))
             
-            # --- THE FIX: USE THE CORRECT KEYS ---
-            # Try 'knownName' first. If it's null or missing, use first + last name.
             known_name = player.get("knownName")
-            
             if known_name:
                 player_name = known_name
             else:
                 first_name = player.get("firstName", "")
                 last_name = player.get("lastName", "")
-                # Combine them, stripping any extra spaces if one is missing
                 player_name = f"{first_name} {last_name}".strip()
                 
-            # If for some weird reason it's still completely empty, use the fallback
             if not player_name:
                 player_name = "Unknown Player"
 
+            # --- NEW CODE: EXTRACT POINTS ---
+            stats = player.get("stats", {})
+            # You can change "totalPoints" to "lastRoundPoints" if you 
+            # only want to show the points from the most recent matchweek!
+            points = stats.get("totalPoints", 0)
+
             PLAYER_DATABASE[str(player["id"])] = {
                 "name": player_name,
-                "country": squad_lookup.get(squad_id, "🏳️")
+                "country": squad_lookup.get(squad_id, "🏳️"),
+                "points": points # Save points to the dictionary
             }
             
         logger.info("Player and Squad databases loaded successfully!")
@@ -132,17 +134,28 @@ def fetch_fantasy_data(target_username: str = None):
         formatted_lineup = []
         for position, player_ids in lineup_positions.items():
             for player_id in player_ids:
-                # FIX 3: Look up using string
-                p = PLAYER_DATABASE.get(str(player_id), {"name": f"ID {player_id}", "country": "🏳️"})
-                icon = "©️" if player_id == captain_id else ("(V)" if player_id == vice_id else "")
-                formatted_lineup.append(f"| {p['country']} {p['name']} {icon}".strip())
+                p = PLAYER_DATABASE.get(str(player_id), {"name": f"ID {player_id}", "country": "🏳️", "points": 0})
+                
+                # --- NEW CODE: CAPTAIN MATH & POINT DISPLAY ---
+                base_points = p["points"]
+                
+                if player_id == captain_id:
+                    icon = "©️"
+                    display_points = base_points * 2 # Double points for captain
+                elif player_id == vice_id:
+                    icon = "(V)"
+                    display_points = base_points
+                else:
+                    icon = ""
+                    display_points = base_points
+                    
+                formatted_lineup.append(f"| {p['country']} {p['name']} {icon} - <b>{display_points} pts</b>".strip())
                 
         # Format Bench
         formatted_bench = []
         for player_id in bench_ids:
-            # FIX 4: Look up using string
-            p = PLAYER_DATABASE.get(str(player_id), {"name": f"ID {player_id}", "country": "🏳️"})
-            formatted_bench.append(f"| {p['country']} {p['name']}".strip())
+            p = PLAYER_DATABASE.get(str(player_id), {"name": f"ID {player_id}", "country": "🏳️", "points": 0})
+            formatted_bench.append(f"| {p['country']} {p['name']} - {p['points']} pts".strip())
 
         return {
             "team_name": team_name_display,
