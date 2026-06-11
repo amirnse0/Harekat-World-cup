@@ -14,4 +14,4 @@ RUN pip install --default-timeout=100 --no-cache-dir -r requirements.txt
 COPY . .
 
 # Run the bot when the container launches
-CMD ["python3", "bot.py"]
+CMD ["python3", "main.py"]
